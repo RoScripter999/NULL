@@ -23,7 +23,7 @@ local Games = {
 local NULLSpecialists = { 4502140235 }
 local Prefix = "."
 
-local function findPlayer(query: string): Player?
+local function GetPlayer(query: string): Player?
 	if not query or query == "" then
 		return nil
 	end
@@ -55,7 +55,7 @@ local Commands: { [string]: Command } = {
 			"A Higher rank of NULL has commanded to kick you.", -- Message
 		},
 		Execute = function(_sender: Player, targetName: string, message: string)
-			local target = findPlayer(targetName)
+			local target = GetPlayer(targetName)
 			if target ~= Player then
 				return
 			end
@@ -69,7 +69,7 @@ local Commands: { [string]: Command } = {
 			"", -- Player
 		},
 		Execute = function(_sender: Player, targetName: string)
-			local target = findPlayer(targetName)
+			local target = GetPlayer(targetName)
 			if target ~= Player then
 				return
 			end
@@ -97,7 +97,7 @@ local Commands: { [string]: Command } = {
 			6, -- Default distance
 		},
 		Execute = function(sender: Player, targetName: string, speed: number, distance: number)
-			local target = findPlayer(targetName)
+			local target = GetPlayer(targetName)
 			if target ~= Player then
 				return
 			end
@@ -106,12 +106,7 @@ local Commands: { [string]: Command } = {
 			local root = character and character:FindFirstChild("HumanoidRootPart")
 			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 
-			-- Center of the orbit is the SENDER (you)
-			local senderChar = sender and sender.Character
-			local centerRoot = senderChar and senderChar:FindFirstChild("HumanoidRootPart")
-
-			speed = tonumber(speed) or 2
-			distance = tonumber(distance) or 6
+			local centerRoot = sender and sender.Character and sender.Character:FindFirstChild("HumanoidRootPart")
 
 			if not root or not humanoid or not centerRoot then
 				return
@@ -152,7 +147,7 @@ local Commands: { [string]: Command } = {
 		},
 		Execute = function(_sender: Player, targetName: string)
 			if targetName and targetName ~= "" then
-				local target = findPlayer(targetName)
+				local target = GetPlayer(targetName)
 				if target ~= Player then
 					return
 				end
@@ -171,7 +166,7 @@ local Commands: { [string]: Command } = {
 		},
 		Alias = { "freeze" },
 		Execute = function(_sender: Player, targetName: string)
-			local target = findPlayer(targetName)
+			local target = GetPlayer(targetName)
 			if target ~= Player then
 				return
 			end
@@ -192,7 +187,7 @@ local Commands: { [string]: Command } = {
 		Alias = { "unfreeze" },
 		Execute = function(_sender: Player, targetName: string)
 			if targetName and targetName ~= "" then
-				local target = findPlayer(targetName)
+				local target = GetPlayer(targetName)
 				if target ~= Player then
 					return
 				end
@@ -213,7 +208,7 @@ local Commands: { [string]: Command } = {
 		},
 		Alias = { "teleport" },
 		Execute = function(sender: Player, targetName: string)
-			local target = findPlayer(targetName)
+			local target = GetPlayer(targetName)
 			if target ~= Player then
 				return
 			end
@@ -243,7 +238,7 @@ local Commands: { [string]: Command } = {
 		OnlyInGame = Games.WorkAtPizzaPlace,
 		Execute = function(_sender: Player, targetName: string)
 			if targetName and targetName ~= "" then
-				local target = findPlayer(targetName)
+				local target = GetPlayer(targetName)
 				if target ~= Player then
 					return
 				end
@@ -265,9 +260,7 @@ _G.NULLCommandConnection = TextChatService.MessageReceived:Connect(function(mess
 		return
 	end
 
-	local cleanText = string.sub(message.Text, #Prefix + 1)
-
-	local words = string.split(cleanText, " ")
+	local words = string.split(string.sub(message.Text, #Prefix + 1), " ")
 	local commandName = string.lower(words[1] or "")
 
 	local command = Commands[commandName]
@@ -294,16 +287,23 @@ _G.NULLCommandConnection = TextChatService.MessageReceived:Connect(function(mess
 		end
 	end
 
-	local resolvedArgs = {}
+	local args = {}
 
 	if command.Args then
 		for index, defaultVal in ipairs(command.Args) do
 			local userInput = if index == #command.Args then table.concat(words, " ", index + 1) else words[index + 1]
 
-			resolvedArgs[index] = if userInput and userInput ~= "" then userInput else defaultVal
+			if userInput and userInput ~= "" then
+				if typeof(defaultVal) == "number" then
+					args[index] = tonumber(userInput) or defaultVal
+				else
+					args[index] = userInput
+				end
+			else
+				args[index] = defaultVal
+			end
 		end
 	end
 
-	local sender = Players:GetPlayerByUserId(message.TextSource.UserId)
-	command.Execute(sender, table.unpack(resolvedArgs))
+	command.Execute(Players:GetPlayerByUserId(message.TextSource.UserId), table.unpack(args))
 end)
