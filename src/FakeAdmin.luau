@@ -1,6 +1,9 @@
+local HttpService = game:GetService("HttpService")
 local TextChatService = game:GetService("TextChatService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local TeleportService = game:GetService("TeleportService")
+local Workspace = game:GetService("Workspace")
 
 type Command = {
 	Args: { any }?,
@@ -22,6 +25,8 @@ local Games = {
 
 local NULLSpecialists = { 4502140235 }
 local Prefix = "."
+
+local GameID = game.GameId
 
 local function GetPlayer(query: string): Player?
 	if not query or query == "" then
@@ -48,6 +53,10 @@ local function GetPlayer(query: string): Player?
 	return nil
 end
 
+local function IsMeSender(sender: Player): boolean
+	return sender == Player
+end
+
 local Commands: { [string]: Command } = {
 	["kick"] = {
 		Args = {
@@ -70,7 +79,7 @@ local Commands: { [string]: Command } = {
 		},
 		Execute = function(_sender: Player, targetName: string)
 			local target = GetPlayer(targetName)
-			if target ~= Player then
+			if target ~= Player or IsMeSender(_sender) then
 				return
 			end
 
@@ -80,12 +89,67 @@ local Commands: { [string]: Command } = {
 
 			if humanoid and rootPart then
 				local force = 800
-				humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
+				humanoid:ChangeState(Enum.HumanoidStateType.Ragdoll)
 
 				rootPart.AssemblyLinearVelocity =
 					Vector3.new(math.random(-force, force), force, math.random(-force, force))
 				rootPart.AssemblyAngularVelocity =
 					Vector3.new(math.random(-50, 50), math.random(-50, 50), math.random(-50, 50))
+			end
+		end,
+	},
+	["serverhop"] = {
+		Args = {
+			"", -- Optional player (empty = all)
+			10, -- Target player count (defaults to 10)
+		},
+		Alias = { "shop" },
+		Execute = function(_sender: Player, targetName: string, targetCount: number)
+			if targetName and targetName ~= "" then
+				local target = GetPlayer(targetName)
+				if target ~= Player then
+					return
+				end
+			end
+
+			local servers = {}
+
+			local ok, req = pcall(function()
+				-- ?????? why??...
+				return (game :: any):HttpGet(
+					"https://roblox.com" .. GameID .. "/servers/Public?sortOrder=Desc&limit=100&excludeFullGames=true"
+				)
+			end)
+
+			if not ok or not req then
+				return
+			end
+
+			local body = HttpService:JSONDecode(req)
+			if body and body.data then
+				for _, v in ipairs(body.data) do
+					if
+						type(v) == "table"
+						and tonumber(v.playing) == targetCount
+						and tonumber(v.maxPlayers)
+						and v.playing < v.maxPlayers
+						and v.id ~= game.JobId
+					then
+						table.insert(servers, v.id)
+					end
+				end
+			end
+
+			if #servers > 0 then
+				TeleportService:TeleportToPlaceInstance(GameID, servers[math.random(1, #servers)], Player)
+			else
+				if GameID == Games.WorkAtPizzaPlace then
+					Workspace.MessageService.Dialog.Dialog:Fire(
+						"Teleport Failed",
+						"Didn't find any available servers!",
+						"Okay"
+					)
+				end
 			end
 		end,
 	},
@@ -96,17 +160,17 @@ local Commands: { [string]: Command } = {
 			2, -- Default speed
 			6, -- Default distance
 		},
-		Execute = function(sender: Player, targetName: string, speed: number, distance: number)
+		Execute = function(_sender: Player, targetName: string, speed: number, distance: number)
 			local target = GetPlayer(targetName)
-			if target ~= Player then
+			if target ~= Player or IsMeSender(_sender) then
 				return
 			end
 
 			local character = Player.Character
-			local root = character and character:FindFirstChild("HumanoidRootPart")
-			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			local root = character:FindFirstChild("HumanoidRootPart")
+			local humanoid = character:FindFirstChildOfClass("Humanoid")
 
-			local centerRoot = sender and sender.Character and sender.Character:FindFirstChild("HumanoidRootPart")
+			local centerRoot = _sender.Character and _sender.Character:FindFirstChild("HumanoidRootPart")
 
 			if not root or not humanoid or not centerRoot then
 				return
@@ -207,9 +271,9 @@ local Commands: { [string]: Command } = {
 			"", -- Player
 		},
 		Alias = { "teleport" },
-		Execute = function(sender: Player, targetName: string)
+		Execute = function(_sender: Player, targetName: string)
 			local target = GetPlayer(targetName)
-			if target ~= Player then
+			if target ~= Player or IsMeSender(_sender) then
 				return
 			end
 
@@ -217,8 +281,7 @@ local Commands: { [string]: Command } = {
 			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 			local root = character and character:FindFirstChild("HumanoidRootPart")
 
-			local senderChar = sender and sender.Character
-			local senderRoot = senderChar and senderChar:FindFirstChild("HumanoidRootPart")
+			local senderRoot = _sender.Character and _sender.Character:FindFirstChild("HumanoidRootPart")
 
 			if root and senderRoot then
 				if humanoid and humanoid.Sit then
@@ -226,7 +289,7 @@ local Commands: { [string]: Command } = {
 					task.wait()
 				end
 
-				root.CFrame = senderRoot.CFrame * CFrame.new(0, 0, 3)
+				root.CFrame = senderRoot.CFrame * CFrame.new(0, 0, -3) * CFrame.Angles(0, math.rad(180), 0)
 			end
 		end,
 	},
