@@ -93,6 +93,22 @@ local Commands: { [string]: Command } = {
 		end,
 	},
 
+	["tell"] = {
+		Args = {
+			"", -- Player
+			"", -- Message
+		},
+		Alias = { "notify" },
+		Execute = function(sender: Player, targetName: string, message: string)
+			local target = GetPlayer(targetName)
+			if target ~= Player or message == "" then
+				return
+			end
+
+			Notify("Message from " .. sender.Name, message)
+		end,
+	},
+
 	["rejoin"] = {
 		Alias = { "rj" },
 		Args = {
