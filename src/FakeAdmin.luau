@@ -72,7 +72,7 @@ end
 
 local function Notify(title: string, description: string, ...: any)
 	if GameID == Games.WorkAtPizzaPlace then
-		Workspace.MessageService.Dialog.Dialog:Fire(title, description, ...)
+		Workspace.MessageService.Dialog.Dialog:Fire(title, description, "Okay", ...)
 	end
 	warn(title, description, ...)
 end
