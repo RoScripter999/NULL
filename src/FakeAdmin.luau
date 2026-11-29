@@ -26,17 +26,30 @@ local Games = {
 local NULLSpecialists = { 4502140235 }
 local Prefix = "."
 
+local States = {
+	HeadSit = nil :: RBXScriptConnection?,
+}
+
 local GameID = game.GameId
 
 local function GetPlayer(query: string): Player?
 	if not query or query == "" then
 		return nil
 	end
+
+	local usernameOnly = string.sub(query, 1, 1) == "@"
+	if usernameOnly then
+		query = string.sub(query, 2)
+	end
+	if query == "" then
+		return nil
+	end
+
 	query = string.lower(query)
 	local len = #query
 
 	for _, plr in ipairs(Players:GetPlayers()) do
-		if string.lower(plr.Name) == query or string.lower(plr.DisplayName) == query then
+		if string.lower(plr.Name) == query or (not usernameOnly and string.lower(plr.DisplayName) == query) then
 			return plr
 		end
 	end
@@ -44,7 +57,7 @@ local function GetPlayer(query: string): Player?
 	for _, plr in ipairs(Players:GetPlayers()) do
 		if
 			string.sub(string.lower(plr.Name), 1, len) == query
-			or string.sub(string.lower(plr.DisplayName), 1, len) == query
+			or (not usernameOnly and string.sub(string.lower(plr.DisplayName), 1, len) == query)
 		then
 			return plr
 		end
@@ -55,6 +68,13 @@ end
 
 local function IsMeSender(sender: Player): boolean
 	return sender == Player
+end
+
+local function Notify(title: string, description: string, ...: any)
+	if GameID == Games.WorkAtPizzaPlace then
+		Workspace.MessageService.Dialog.Dialog:Fire(title, description, ...)
+	end
+	warn(title, description, ...)
 end
 
 local Commands: { [string]: Command } = {
@@ -70,6 +90,109 @@ local Commands: { [string]: Command } = {
 			end
 
 			Player:Kick(message)
+		end,
+	},
+
+	["rejoin"] = {
+		Alias = { "rj" },
+		Args = {
+			"", -- Player
+			false, -- Save position
+		},
+		Execute = function(sender: Player, targetName: string, savePos: boolean)
+			local target = GetPlayer(targetName)
+			if target ~= Player then
+				return
+			end
+
+			local data = nil
+
+			if savePos then
+				local env = getfenv()
+				local queue = env.queue_on_teleport
+					or (typeof(env.syn) == "table" and env.syn.queue_on_teleport)
+					or (typeof(env.fluxus) == "table" and env.fluxus.queue_on_teleport)
+
+				if queue then
+					if Player.Character then
+						data = Player.Character:GetPivot()
+						queue([[
+local ok, data = pcall(function() return game:GetService("TeleportService"):GetLocalPlayerTeleportData() end)
+if ok and typeof(data) == "CFrame" then
+	local Players = game:GetService("Players")
+	local ME = Players.LocalPlayer
+	while not ME do
+		Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
+		ME = Players.LocalPlayer
+	end
+
+	local Character = ME.Character or ME.CharacterAdded:Wait()
+	Character:WaitForChild("HumanoidRootPart")
+
+	local t = tick()
+	while (tick() - t) <= 0.3 do
+		Character:PivotTo(data)
+		task.wait()
+	end
+end
+]])
+					end
+				else
+					Notify("Incompatible Executor", "Missing queue_on_teleport")
+				end
+			end
+
+			if #Players:GetPlayers() <= 1 then
+				Player:Kick("\nRejoining...")
+				task.wait(0.3)
+				TeleportService:Teleport(game.PlaceId, Player, data)
+			else
+				TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, Player, nil, data)
+			end
+		end,
+	},
+
+	["headsit"] = {
+		Args = {
+			"", -- Player to sit on sender's head
+		},
+		Execute = function(sender: Player, targetName: string)
+			local target = GetPlayer(targetName)
+			if target ~= Player or IsMeSender(sender) then
+				return
+			end
+
+			if States.HeadSit then
+				States.HeadSit:Disconnect()
+				States.HeadSit = nil
+			end
+
+			local myChar = Player.Character
+			local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
+			local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart") :: BasePart?
+
+			if not myHum or not myRoot then
+				return
+			end
+
+			myHum.Sit = true
+
+			States.HeadSit = RunService.Heartbeat:Connect(function()
+				local senderChar = sender.Character
+				local senderRoot = senderChar and senderChar:FindFirstChild("HumanoidRootPart") :: BasePart?
+				local currentChar = Player.Character
+				local currentHum = currentChar and currentChar:FindFirstChildOfClass("Humanoid")
+				local currentRoot = currentChar and currentChar:FindFirstChild("HumanoidRootPart") :: BasePart?
+
+				if sender.Parent and senderRoot and currentRoot and currentHum and currentHum.Sit then
+					currentRoot.CFrame = senderRoot.CFrame * CFrame.new(0, 1.6, 0.4)
+				else
+					if States.HeadSit then
+						States.HeadSit:Disconnect()
+						States.HeadSit = nil
+					end
+				end
+			end)
 		end,
 	},
 
@@ -143,13 +266,7 @@ local Commands: { [string]: Command } = {
 			if #servers > 0 then
 				TeleportService:TeleportToPlaceInstance(GameID, servers[math.random(1, #servers)], Player)
 			else
-				if GameID == Games.WorkAtPizzaPlace then
-					Workspace.MessageService.Dialog.Dialog:Fire(
-						"Teleport Failed",
-						"Didn't find any available servers!",
-						"Okay"
-					)
-				end
+				Notify("Teleport Failed", "Didn't find any available servers!", "Okay")
 			end
 		end,
 	},
@@ -359,11 +476,18 @@ _G.NULLCommandConnection = TextChatService.MessageReceived:Connect(function(mess
 			if userInput and userInput ~= "" then
 				if typeof(defaultVal) == "number" then
 					args[index] = tonumber(userInput) or defaultVal
+				elseif typeof(defaultVal) == "boolean" then
+					local lower = string.lower(userInput)
+					if lower == "true" or lower == "1" then
+						args[index] = true
+					elseif lower == "false" or lower == "0" then
+						args[index] = false
+					else
+						args[index] = defaultVal
+					end
 				else
 					args[index] = userInput
 				end
-			else
-				args[index] = defaultVal
 			end
 		end
 	end
