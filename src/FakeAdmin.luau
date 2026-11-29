@@ -20,7 +20,7 @@ end
 local Player = Players.LocalPlayer
 
 local Games = {
-	WorkAtPizzaPlace = 192800,
+	WorkAtPizzaPlace = 47545,
 }
 
 local NULLSpecialists = { 4502140235 }
