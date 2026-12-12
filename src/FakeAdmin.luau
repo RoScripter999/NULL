@@ -170,11 +170,17 @@ end
 
 	["headsit"] = {
 		Args = {
-			"", -- Player to sit on sender's head
+			"", -- Player to sit
+			nil, -- Optional player target to sit on
 		},
-		Execute = function(sender: Player, targetName: string)
+		Execute = function(sender: Player, targetName: string, sitTargetName: string?)
 			local target = GetPlayer(targetName)
 			if target ~= Player or IsMeSender(sender) then
+				return
+			end
+
+			local sitTarget = (sitTargetName and sitTargetName ~= "" and GetPlayer(sitTargetName)) or sender
+			if not sitTarget or sitTarget == Player then
 				return
 			end
 
@@ -194,14 +200,14 @@ end
 			myHum.Sit = true
 
 			States.HeadSit = RunService.Heartbeat:Connect(function()
-				local senderChar = sender.Character
-				local senderRoot = senderChar and senderChar:FindFirstChild("HumanoidRootPart") :: BasePart?
+				local hostChar = sitTarget.Character
+				local hostRoot = hostChar and hostChar:FindFirstChild("HumanoidRootPart") :: BasePart?
 				local currentChar = Player.Character
 				local currentHum = currentChar and currentChar:FindFirstChildOfClass("Humanoid")
 				local currentRoot = currentChar and currentChar:FindFirstChild("HumanoidRootPart") :: BasePart?
 
-				if sender.Parent and senderRoot and currentRoot and currentHum and currentHum.Sit then
-					currentRoot.CFrame = senderRoot.CFrame * CFrame.new(0, 1.6, 0.4)
+				if sitTarget.Parent and hostRoot and currentRoot and currentHum and currentHum.Sit then
+					currentRoot.CFrame = hostRoot.CFrame * CFrame.new(0, 1.6, 0.4)
 				else
 					if States.HeadSit then
 						States.HeadSit:Disconnect()
