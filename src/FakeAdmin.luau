@@ -243,6 +243,24 @@ end
 			end
 		end,
 	},
+	["health"] = {
+		Args = {
+			"", -- Player
+			100, -- Health
+		},
+		Execute = function(_sender: Player, targetName: string, healthValue: number)
+			local target = GetPlayer(targetName)
+			if target ~= Player or IsMeSender(_sender) then
+				return
+			end
+
+			local Humanoid = Player.Character:FindFirstChildOfClass("Humanoid")
+			if Humanoid then
+				Humanoid.Health = healthValue
+			end
+		end,
+	},
+
 	["serverhop"] = {
 		Args = {
 			"", -- Optional player (empty = all)
@@ -408,11 +426,17 @@ end
 	["tp"] = {
 		Args = {
 			"", -- Player
+			"", -- Optional destination player
 		},
 		Alias = { "teleport" },
-		Execute = function(_sender: Player, targetName: string)
+		Execute = function(_sender: Player, targetName: string, destinationName: string?)
 			local target = GetPlayer(targetName)
 			if target ~= Player or IsMeSender(_sender) then
+				return
+			end
+
+			local destination = destinationName and GetPlayer(destinationName) or _sender
+			if not destination then
 				return
 			end
 
@@ -420,15 +444,15 @@ end
 			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 			local root = character and character:FindFirstChild("HumanoidRootPart")
 
-			local senderRoot = _sender.Character and _sender.Character:FindFirstChild("HumanoidRootPart")
+			local destinationRoot = destination.Character and destination.Character:FindFirstChild("HumanoidRootPart")
 
-			if root and senderRoot then
+			if root and destinationRoot then
 				if humanoid and humanoid.Sit then
 					humanoid.Sit = false
 					task.wait()
 				end
 
-				root.CFrame = senderRoot.CFrame * CFrame.new(0, 0, -3) * CFrame.Angles(0, math.rad(180), 0)
+				root.CFrame = destinationRoot.CFrame * CFrame.new(0, 0, -3) * CFrame.Angles(0, math.rad(180), 0)
 			end
 		end,
 	},
